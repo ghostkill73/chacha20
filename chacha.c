@@ -1,4 +1,5 @@
 #include "chacha.h"
+#include <string.h>
 
 enum {
     STATE_SIZE = 16
@@ -9,21 +10,23 @@ static const uint32_t C1 = 0x3320646e;
 static const uint32_t C2 = 0x79622d32;
 static const uint32_t C3 = 0x6b206574;
 
-#define LROT32(x, b) ((x << b) | (x >> (8 * sizeof(uint32_t) - b))) 
+#define LROT32(x, b) (((x) << (b)) | ((x) >> (32 - (b))))
 
 #define QUARTERROUND(a, b, c, d)        \
+	do {                                \
     a += b; d ^= a; d = LROT32(d, 16);  \
     c += d; b ^= c; b = LROT32(b, 12);  \
     a += b; d ^= a; d = LROT32(d,  8);  \
     c += d; b ^= c; b = LROT32(b,  7);  \
+	} while (0)
 
 #define GET32(v, i)             \
     (((uint32_t)v[i]) |         \
     ((uint32_t)v[i+1] << 8) |   \
     ((uint32_t)v[i+2] << 16) |  \
-    ((uint32_t)v[i+3] << 24))   \
+    ((uint32_t)v[i+3] << 24))
 
-void chacha20_block(
+static void chacha20_block(
     const uint8_t *key,
     uint32_t counter,
     const uint8_t *nonce,
@@ -81,6 +84,7 @@ void chacha20_block(
     return;
 }
 
+// TODO: fix counter overflow
 void chacha20_encrypt(
     const uint8_t *key,
     uint32_t counter,
@@ -89,22 +93,22 @@ void chacha20_encrypt(
     size_t ptlen,
     uint8_t *ct
 ) {
-    for (size_t i = 0; i < ptlen / 64; i++) {
+    for (size_t i = 0; i < ptlen / BLOCK_SIZE; i++) {
         uint8_t key_stream[KEYSTREAM_SIZE];
         chacha20_block(key, counter + i, nonce, key_stream);
 
         for (size_t j = 0; j < BLOCK_SIZE; j++)
-            ct[i*64+j] = pt[i*64+j] ^ key_stream[j];
+            ct[i * BLOCK_SIZE + j] = pt[i * BLOCK_SIZE + j] ^ key_stream[j];
     }
 
-    if (ptlen % 64 != 0)  {
-        size_t i = ptlen / 64;
+    if (ptlen % BLOCK_SIZE != 0)  {
+        size_t i = ptlen / BLOCK_SIZE;
 
         uint8_t key_stream[KEYSTREAM_SIZE];
         chacha20_block(key, counter + i, nonce, key_stream);
 
-        for (size_t j = 0; j < ptlen % 64; j++)
-            ct[i*64+j] = pt[i*64+j] ^ key_stream[j];
+        for (size_t j = 0; j < ptlen % BLOCK_SIZE; j++)
+            ct[i * BLOCK_SIZE + j] = pt[i * BLOCK_SIZE + j] ^ key_stream[j];
     }
 
     return;
